@@ -100,8 +100,7 @@ def run_cli(
         result = planner.plan(raw_input)
         
         print(json.dumps(result.to_json(), ensure_ascii=False, indent=2))
-        print()
-        print(format_plan_summary(result))
+        print(format_plan_summary(result), file=sys.stderr)
         
     except EmptyInputError as e:
         print(str(e), file=sys.stderr)

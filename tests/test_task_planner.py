@@ -69,12 +69,12 @@ class TestInputValidator:
     
     def test_valid_input(self):
         """测试有效输入"""
-        result = validate_input(b"开发一个新功能")
+        result = validate_input("开发一个新功能".encode('utf-8'))
         assert result == "开发一个新功能"
     
     def test_whitespace_stripped(self):
         """测试前后空白被去除"""
-        result = validate_input(b"   测试需求   \n")
+        result = validate_input("   测试需求   \n".encode('utf-8'))
         assert result == "测试需求"
 
 
@@ -300,7 +300,7 @@ class TestIntegration:
         try:
             logger = ExecutionLogger(db_path=db_path)
             exit_code, result = run_cli(
-                input_bytes=b"开发并测试新功能",
+                input_bytes="开发并测试新功能".encode('utf-8'),
                 logger=logger,
             )
             
@@ -388,3 +388,42 @@ class TestIntegration:
         assert "raw_input" in parsed
         assert "steps" in parsed
         assert len(parsed["steps"]) == len(result.steps)
+    
+    def test_stdout_is_valid_json_and_stderr_has_summary(self):
+        """测试成功路径：stdout是合法JSON，stderr有摘要"""
+        import io
+        
+        captured_stdout = io.StringIO()
+        captured_stderr = io.StringIO()
+        
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+            db_path = f.name
+        
+        try:
+            logger = ExecutionLogger(db_path=db_path)
+            
+            with patch('sys.stdout', new=captured_stdout):
+                with patch('sys.stderr', new=captured_stderr):
+                    exit_code, result = run_cli(
+                        input_bytes="设计开发测试新功能".encode('utf-8'),
+                        logger=logger,
+                    )
+            
+            assert exit_code == 0
+            assert result is not None
+            
+            stdout_content = captured_stdout.getvalue()
+            stderr_content = captured_stderr.getvalue()
+            
+            assert stdout_content.strip().startswith('{')
+            assert stdout_content.strip().endswith('}')
+            parsed = json.loads(stdout_content)
+            assert "raw_input" in parsed
+            assert "steps" in parsed
+            
+            assert "任务执行计划" in stderr_content
+            assert "总预估耗时" in stderr_content
+            assert "步骤" in stderr_content
+            
+        finally:
+            os.unlink(db_path)
